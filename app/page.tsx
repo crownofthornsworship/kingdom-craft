@@ -199,7 +199,13 @@ export default function Home() {
       const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
       if (saved?.inv) setInv({ ...start(), ...saved.inv });
       if (Number.isFinite(saved?.health)) setHealth(Math.max(1, saved.health));
-      if (Number.isFinite(saved?.light)) setLight(saved.light);
+      // Recover Light that earlier versions deducted after respawning. Each
+      // unique objective has a finite reward, so losing it could block victory.
+      const savedRescues = Number.isFinite(saved?.rescued) ? Math.min(2, Math.max(0, saved.rescued)) : 0;
+      const savedShadows = Number.isFinite(saved?.shadowsDefeated) ? Math.min(2, Math.max(0, saved.shadowsDefeated)) : 0;
+      const savedLandmarks = Array.isArray(saved?.discovered) ? Math.min(4, new Set(saved.discovered).size) : 0;
+      const earnedLight = 4 + savedRescues * 3 + savedShadows * 2 + savedLandmarks;
+      if (saved) setLight(Math.max(earnedLight, Number.isFinite(saved.light) ? saved.light : 4));
       if (Number.isFinite(saved?.rescued)) setRescued(saved.rescued);
       if (Number.isFinite(saved?.shadowsDefeated)) setShadowsDefeated(saved.shadowsDefeated);
       if (typeof saved?.tableMade === "boolean") setTableMade(saved.tableMade);
@@ -459,6 +465,10 @@ export default function Home() {
         setMessage("You cannot place a block inside yourself.");
         return;
       }
+      if (blocks.has(K(p.x, p.y, p.z))) {
+        setMessage("That space is already occupied. Aim at an open face.");
+        return;
+      }
       put(p.x, p.y, p.z, item);
       if (!creativeRef.current) add(item, -1);
       setPlaced((v) => v + 1);
@@ -692,8 +702,7 @@ export default function Home() {
               const next = value - 1;
               if (next <= 0) {
                 player.position.set(0, height(0, 0) + 0.52, 0);
-                setLight((amount) => Math.max(0, amount - 2));
-                setMessage("The darkness overwhelmed you—but the light has not gone out. You returned to the refuge.");
+                setMessage("You returned to the refuge. Your progress and Light are safe. Regroup and try again!");
                 return 10;
               }
               setMessage("A shadow struck you. Move away or wield the Sword of Truth!");
@@ -794,6 +803,7 @@ export default function Home() {
         aria-label={label}
         onPointerDown={() => (keys.current[code] = true)}
         onPointerUp={() => (keys.current[code] = false)}
+        onPointerCancel={() => (keys.current[code] = false)}
         onPointerLeave={() => (keys.current[code] = false)}
         onClick={() => {
           keys.current[code] = true;
